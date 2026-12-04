@@ -14,11 +14,43 @@ import org.joml.Matrix4f;
 
 public class Render2D {
 
-    public static final int ACCENT_PURPLE = 0xFF8A2BE2;
-    public static final int ACCENT_CYAN   = 0xFF00F0FF;
-    public static final int GLASS_BG      = 0xFF07080C;
-    public static final int MATTE_BG      = 0xFF07080C;
-    public static final int MATTE_CARD    = 0xFF10121B;
+    public static class ThemePreset {
+        public final String name;
+        public final int primary;
+        public final int secondary;
+
+        public ThemePreset(String name, int primary, int secondary) {
+            this.name = name;
+            this.primary = primary;
+            this.secondary = secondary;
+        }
+    }
+
+    public static final ThemePreset[] SPRING_THEMES = new ThemePreset[] {
+        new ThemePreset("Mono",    0xFFFFFFFF, 0xFFA0A0A8), // Чёрно-белый строгий
+        new ThemePreset("Sakura",  0xFFFFB7C5, 0xFFF472B6), // Весенняя сакура
+        new ThemePreset("Mint",    0xFF6EE7B7, 0xFF34D399), // Свежая мята
+        new ThemePreset("Lavender",0xFFC4B5FD, 0xFFA78BFA), // Мягкая лаванда
+        new ThemePreset("Sky",     0xFF7DD3FC, 0xFF38BDF8), // Весеннее небо
+        new ThemePreset("Peach",   0xFFFDBA74, 0xFFFB923C)  // Тёплый персик
+    };
+
+    public static int currentThemeIndex = 0;
+
+    // Динамические цвета, которые автоматически перекрашивают весь клиент
+    public static int ACCENT_PURPLE = SPRING_THEMES[0].primary;
+    public static int ACCENT_CYAN   = SPRING_THEMES[0].secondary;
+
+    public static final int GLASS_BG   = 0xAA0C0C0E;
+    public static final int MATTE_BG   = 0xCC0E0E11;
+    public static final int MATTE_CARD = 0xB8151519;
+
+    public static void setTheme(int index) {
+        if (index < 0 || index >= SPRING_THEMES.length) return;
+        currentThemeIndex = index;
+        ACCENT_PURPLE = SPRING_THEMES[index].primary;
+        ACCENT_CYAN   = SPRING_THEMES[index].secondary;
+    }
 
     public static void drawStrictText(DrawContext context, TextRenderer tr, String text, float x, float y, int color) {
         context.drawText(tr, text, Math.round(x), Math.round(y), color, false);
@@ -30,13 +62,15 @@ public class Render2D {
     }
 
     public static void drawGlassPanel(DrawContext context, float x, float y, float width, float height, float radius) {
-        drawMattePanel(context, x, y, width, height, radius);
+        drawRoundedRect(context, x + 2, y + 3, width, height, radius, 0x55000000);
+        drawRoundedRect(context, x, y, width, height, radius, GLASS_BG);
+        drawRoundedOutline(context, x, y, width, height, radius, 1.0f, 0x38FFFFFF, 0x18FFFFFF);
     }
 
     public static void drawMattePanel(DrawContext context, float x, float y, float width, float height, float radius) {
-        drawRoundedRect(context, x + 2, y + 3, width, height, radius, 0xCC000000);
+        drawRoundedRect(context, x + 2, y + 3, width, height, radius, 0x66000000);
         drawRoundedRect(context, x, y, width, height, radius, MATTE_BG);
-        drawRoundedOutline(context, x, y, width, height, radius, 1.1f, ACCENT_PURPLE, ACCENT_CYAN);
+        drawRoundedOutline(context, x, y, width, height, radius, 1.0f, 0x45FFFFFF, 0x20FFFFFF);
     }
 
     public static void drawRoundedRect(DrawContext context, float x, float y, float width, float height, float radius, int color) {
@@ -89,10 +123,11 @@ public class Render2D {
             float cx = (c == 0 || c == 1) ? (x + width - radius) : (x + radius);
             float cy = (c == 1 || c == 2) ? (y + height - radius) : (y + radius);
             float startAngle = (float) (c * Math.PI / 2.0);
+
             for (int i = 0; i <= segments; i++) {
                 float angle = startAngle + (float) (i * Math.PI / (2.0 * segments));
                 float vx = cx + (float) Math.sin(angle) * radius;
-                float vy = cy - (float) Math.cos(angle) * radius;
+                float vy = cy + (float) Math.cos(angle) * radius;
 
                 float t = ((vx - x) / width + (vy - y) / height) / 2.0f;
                 t = Math.max(0.0f, Math.min(1.0f, t));
