@@ -4,8 +4,10 @@ import com.aether.aethervisuals.config.ConfigManager;
 import com.aether.aethervisuals.config.FriendManager;
 import com.aether.aethervisuals.module.Module;
 import com.aether.aethervisuals.module.ModuleManager;
+import com.aether.aethervisuals.module.impl.hud.ArmorHudModule;
 import com.aether.aethervisuals.module.impl.hud.CoordsModule;
 import com.aether.aethervisuals.module.impl.hud.KeystrokesModule;
+import com.aether.aethervisuals.module.impl.hud.PotionHudModule;
 import com.aether.aethervisuals.module.impl.hud.TargetHudModule;
 import com.aether.aethervisuals.module.impl.hud.WatermarkModule;
 import com.aether.aethervisuals.module.impl.render.AnimationModule;
@@ -15,10 +17,15 @@ import com.aether.aethervisuals.module.impl.render.FullBrightModule;
 import com.aether.aethervisuals.module.impl.render.NoRenderModule;
 import com.aether.aethervisuals.module.impl.render.ViewModelModule;
 import com.aether.aethervisuals.module.impl.visuals.ArrowsModule;
+import com.aether.aethervisuals.module.impl.visuals.CheatRadarModule;
 import com.aether.aethervisuals.module.impl.visuals.ChinaHatModule;
+import com.aether.aethervisuals.module.impl.visuals.CosmeticsModule;
+import com.aether.aethervisuals.module.impl.visuals.DamageParticlesModule;
 import com.aether.aethervisuals.module.impl.visuals.FriendsModule;
 import com.aether.aethervisuals.module.impl.visuals.HitParticlesModule;
+import com.aether.aethervisuals.module.impl.visuals.ItemPhysicsModule;
 import com.aether.aethervisuals.module.impl.visuals.JumpCircleModule;
+import com.aether.aethervisuals.module.impl.visuals.KillEffectModule;
 import com.aether.aethervisuals.module.impl.visuals.TargetESPModule;
 import com.aether.aethervisuals.module.impl.visuals.TrailsModule;
 import com.aether.aethervisuals.module.impl.visuals.WorldParticlesModule;
@@ -40,6 +47,8 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import org.lwjgl.glfw.GLFW;
@@ -66,11 +75,15 @@ public class AetherVisuals implements ClientModInitializer {
         instance = this;
         LOGGER.info("[AetherVisuals] Запуск клиента...");
 
+        Registry.register(Registries.SOUND_EVENT, ClientSoundModule.WELCOME_ID, ClientSoundModule.WELCOME_SOUND);
+
         this.moduleManager = new ModuleManager();
         this.moduleManager.register(new WatermarkModule());
         this.moduleManager.register(new CoordsModule());
         this.moduleManager.register(new TargetHudModule());
         this.moduleManager.register(new KeystrokesModule());
+        this.moduleManager.register(new PotionHudModule());
+        this.moduleManager.register(new ArmorHudModule());
 
         this.moduleManager.register(new FullBrightModule());
         this.moduleManager.register(new AnimationModule());
@@ -80,13 +93,18 @@ public class AetherVisuals implements ClientModInitializer {
         this.moduleManager.register(new ViewModelModule());
 
         this.moduleManager.register(new TargetESPModule());
+        this.moduleManager.register(new KillEffectModule());
+        this.moduleManager.register(new CheatRadarModule());
         this.moduleManager.register(new ArrowsModule());
         this.moduleManager.register(new FriendsModule());
         this.moduleManager.register(new ChinaHatModule());
+        this.moduleManager.register(new CosmeticsModule());
         this.moduleManager.register(new TrailsModule());
         this.moduleManager.register(new JumpCircleModule());
         this.moduleManager.register(new WorldParticlesModule());
         this.moduleManager.register(new HitParticlesModule());
+        this.moduleManager.register(new DamageParticlesModule());
+        this.moduleManager.register(new ItemPhysicsModule());
 
         this.moduleManager.register(new ClickPearlModule());
         this.moduleManager.register(new CustomSkyModule());
@@ -95,10 +113,10 @@ public class AetherVisuals implements ClientModInitializer {
         this.moduleManager.register(new EventsModule());
         this.moduleManager.register(new OptimisationModule());
         this.moduleManager.register(new DiscordRPCModule());
-                this.configManager = new ConfigManager();
-        this.friendManager = new FriendManager();
 
-        this.clickGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        this.configManager = new ConfigManager();
+        this.friendManager = new FriendManager();
+                this.clickGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.aethervisuals.clickgui",
                 InputUtil.Type.KEYSYM,
                 GLFW.GLFW_KEY_RIGHT_SHIFT,
@@ -174,14 +192,10 @@ public class AetherVisuals implements ClientModInitializer {
             }
         } else if (sub.equals("save") && args.size() >= 3) {
             boolean ok = configManager.saveConfig(args.get(2));
-            sendChat(ok ? "§b[AetherVisuals] §aКонфиг '" + args.get(2) + "' сохранён!"
-                    : "§b[AetherVisuals] §cОшибка сохранения конфига.");
+            sendChat(ok ? "§b[AetherVisuals] §aКонфиг сохранён: §f" + args.get(2) : "§c[AetherVisuals] Ошибка сохранения конфига.");
         } else if (sub.equals("load") && args.size() >= 3) {
             boolean ok = configManager.loadConfig(args.get(2));
-            sendChat(ok ? "§b[AetherVisuals] §aКонфиг '" + args.get(2) + "' загружен!"
-                    : "§b[AetherVisuals] §cКонфиг '" + args.get(2) + "' не найден.");
-        } else {
-            sendChat("§b[AetherVisuals] §fИспользуйте: §7.config save <имя> | load <имя> | list");
+            sendChat(ok ? "§b[AetherVisuals] §aКонфиг загружен: §f" + args.get(2) : "§c[AetherVisuals] Конфиг не найден.");
         }
     }
 
@@ -193,29 +207,20 @@ public class AetherVisuals implements ClientModInitializer {
         }
         String sub = args.get(1).toLowerCase();
         if (sub.equals("list")) {
-            List<String> list = friendManager.getFriends();
-            if (list.isEmpty()) {
-                sendChat("§b[AetherVisuals] §7Список друзей пуст.");
-            } else {
-                sendChat("§b[AetherVisuals] §fДрузья (§a" + list.size() + "§f): §a" + String.join(", ", list));
-            }
+            sendChat("§b[AetherVisuals] §fДрузья: §a" + String.join(", ", friendManager.getFriends()));
         } else if (sub.equals("add") && args.size() >= 3) {
-            boolean ok = friendManager.addFriend(args.get(2));
-            sendChat(ok ? "§b[AetherVisuals] §aИгрок " + args.get(2) + " добавлен в друзья!"
-                    : "§b[AetherVisuals] §eИгрок уже в списке друзей.");
+            friendManager.addFriend(args.get(2));
+            sendChat("§b[AetherVisuals] §aИгрок §f" + args.get(2) + " §aдобавлен в друзья.");
         } else if (sub.equals("remove") && args.size() >= 3) {
-            boolean ok = friendManager.removeFriend(args.get(2));
-            sendChat(ok ? "§b[AetherVisuals] §cИгрок " + args.get(2) + " удалён из друзей."
-                    : "§b[AetherVisuals] §7Игрок не найден в друзьях.");
-        } else {
-            sendChat("§b[AetherVisuals] §fИспользуйте: §7.friend add <ник> | remove <ник> | list");
+            friendManager.removeFriend(args.get(2));
+            sendChat("§b[AetherVisuals] §cИгрок §f" + args.get(2) + " §cудалён из друзей.");
         }
     }
 
-    private void sendChat(String text) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null) {
-            client.player.sendMessage(Text.literal(text), false);
+    public static void sendChat(String msg) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player != null) {
+            mc.player.sendMessage(Text.literal(msg), false);
         }
     }
 
