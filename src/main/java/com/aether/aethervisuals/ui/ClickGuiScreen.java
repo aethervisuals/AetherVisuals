@@ -61,7 +61,7 @@ public class ClickGuiScreen extends Screen {
 
         AnimationModule animMod = AetherVisuals.getInstance().getModuleManager().getModule(AnimationModule.class);
         boolean useAnim = animMod != null && animMod.isEnabled();
-        float anim = useAnim ? animMod.getFloat() : 1.0f;
+        float anim = useAnim ? openAnim.getFloat() : 1.0f;
 
         float panelW = 396.0f;
         float panelH = 254.0f;
@@ -320,7 +320,8 @@ public class ClickGuiScreen extends Screen {
                         if (setting instanceof BooleanSetting boolSet) boolSet.toggle();
                         else if (setting instanceof ModeSetting modeSet) modeSet.cycle();
                         else if (setting instanceof NumberSetting numSet) {
-                            double next = numSet.getValue() + numSet.getIncrement();
+                            double step = (numSet.getMax() - numSet.getMin()) / 10.0;
+                            double next = numSet.getValue() + (step > 0 ? step : 0.5);
                             if (next > numSet.getMax()) next = numSet.getMin();
                             numSet.setValue(next);
                         }
@@ -389,4 +390,4 @@ public class ClickGuiScreen extends Screen {
     public boolean shouldPause() {
         return false;
     }
-        }
+}
