@@ -38,13 +38,14 @@ public class ClickGuiScreen extends Screen {
     private String searchQuery = "";
     private boolean searchFocused = false;
     private final Set<Module> expandedModules = new HashSet<>();
+    private float scrollOffset = 0.0f;
 
     private Module draggingModule = null;
     private float dragOffsetX = 0.0f;
     private float dragOffsetY = 0.0f;
 
     public ClickGuiScreen() {
-        super(Text.literal("AetherVisuals Interface"));
+        super(Text.literal("AetherVisuals 3.0 Interface"));
     }
 
     @Override
@@ -63,8 +64,8 @@ public class ClickGuiScreen extends Screen {
         boolean useAnim = animMod != null && animMod.isEnabled();
         float anim = useAnim ? openAnim.getFloat() : 1.0f;
 
-        float panelW = 396.0f;
-        float panelH = 254.0f;
+        float panelW = 404.0f;
+        float panelH = 264.0f;
         float panelX = (this.width - panelW) / 2.0f - 36.0f;
         float panelY = (this.height - panelH) / 2.0f;
 
@@ -76,13 +77,13 @@ public class ClickGuiScreen extends Screen {
 
         Render2D.drawGlassPanel(context, panelX, panelY, panelW, panelH, 10.0f);
 
-        float sidebarW = 104.0f;
+        float sidebarW = 106.0f;
         Render2D.drawRoundedRect(context, panelX + 4, panelY + 4, sidebarW - 4, panelH - 8, 8.0f, 0x6608080A);
 
-        Render2D.drawStrictCenteredText(context, this.textRenderer, "AETHER // 2.5", panelX + sidebarW / 2.0f, panelY + 14, 0xFFFFFFFF);
+        Render2D.drawStrictCenteredText(context, this.textRenderer, "AETHER // 3.0", panelX + sidebarW / 2.0f, panelY + 14, 0xFFFFFFFF);
         Render2D.drawStrictCenteredText(context, this.textRenderer, "VISUAL SYSTEM", panelX + sidebarW / 2.0f, panelY + 25, 0xFF8E8E96);
 
-        float catY = panelY + 44;
+        float catY = panelY + 42;
         for (Category category : Category.values()) {
             boolean isSelected = (category == selectedCategory && searchQuery.isEmpty());
             if (isSelected) {
@@ -90,21 +91,29 @@ public class ClickGuiScreen extends Screen {
                 Render2D.drawRoundedOutline(context, panelX + 10, catY, sidebarW - 16, 18, 5.0f, 1.0f, Render2D.ACCENT_PURPLE, Render2D.ACCENT_CYAN);
             }
             int textColor = isSelected ? 0xFFFFFFFF : 0xFF8A8A93;
-            Render2D.drawStrictText(context, this.textRenderer, category.name(), panelX + 18, catY + 5, textColor);
-            catY += 22;
+            Render2D.drawStrictText(context, this.textRenderer, localizeCategory(category), panelX + 18, catY + 5, textColor);
+            catY += 21;
         }
 
+        // Круглые флаги России и США над фигуркой игрока
+        float flagY = panelY + panelH - 60;
+        float ruFlagX = panelX + 22;
+        float usFlagX = panelX + 54;
+        drawRoundRuFlag(context, ruFlagX, flagY, 14, Render2D.isRussian);
+        drawRoundUsFlag(context, usFlagX, flagY, 14, !Render2D.isRussian);
+
+        // Фигурка игрока внизу сайдбара
         if (this.client != null && this.client.player != null) {
             int boxX = (int) (panelX + 10);
-            int boxY = (int) (panelY + panelH - 42);
-            Render2D.drawRoundedRect(context, boxX, boxY, sidebarW - 16, 32, 6.0f, 0x44141418);
-            InventoryScreen.drawEntity(context, boxX + 2, boxY + 2, boxX + 24, boxY + 30, 13, 0.0625f, mouseX, mouseY, this.client.player);
+            int boxY = (int) (panelY + panelH - 41);
+            Render2D.drawRoundedRect(context, boxX, boxY, sidebarW - 16, 31, 6.0f, 0x44141418);
+            InventoryScreen.drawEntity(context, boxX + 2, boxY + 2, boxX + 24, boxY + 29, 13, 0.0625f, mouseX, mouseY, this.client.player);
             String nick = this.client.player.getName().getString();
-            if (this.textRenderer.getWidth(nick) > 54) {
-                nick = this.textRenderer.trimToWidth(nick, 50) + "..";
+            if (Render2D.getCustomWidth(this.textRenderer, nick) > 54) {
+                nick = this.textRenderer.trimToWidth(nick, 48) + "..";
             }
-            Render2D.drawStrictText(context, this.textRenderer, nick, boxX + 28, boxY + 7, 0xFFFFFFFF);
-            Render2D.drawStrictText(context, this.textRenderer, "ONLINE", boxX + 28, boxY + 18, Render2D.ACCENT_PURPLE);
+            Render2D.drawStrictText(context, this.textRenderer, nick, boxX + 28, boxY + 6, 0xFFFFFFFF);
+            Render2D.drawStrictText(context, this.textRenderer, Render2D.tr("В СЕТИ", "ONLINE"), boxX + 28, boxY + 17, Render2D.ACCENT_PURPLE);
         }
                 float contentX = panelX + sidebarW + 12;
         float contentW = panelW - sidebarW - 20;
@@ -113,17 +122,19 @@ public class ClickGuiScreen extends Screen {
         Render2D.drawRoundedOutline(context, contentX, searchY, contentW, 18, 5.0f, 1.0f, searchFocused ? Render2D.ACCENT_PURPLE : 0x28FFFFFF, 0x20FFFFFF);
 
         String searchText = searchQuery.isEmpty() && !searchFocused
-                ? "SEARCH MODULE..."
+                ? Render2D.tr("ПОИСК МОДУЛЯ...", "SEARCH MODULE...")
                 : searchQuery + (searchFocused ? "_" : "");
         int searchColor = searchQuery.isEmpty() && !searchFocused ? 0xFF7A7A82 : 0xFFFFFFFF;
         Render2D.drawStrictText(context, this.textRenderer, searchText, contentX + 8, searchY + 5, searchColor);
 
-        float modY = searchY + 24;
+        float listTop = searchY + 23;
+        float listBottom = panelY + panelH - 8;
+        context.enableScissor((int) contentX - 2, (int) listTop, (int) (contentX + contentW + 2), (int) listBottom);
+
+        float modY = listTop + scrollOffset;
         List<Module> modules = getFilteredModules();
 
         for (Module module : modules) {
-            if (modY + 34 > panelY + panelH - 8) break;
-
             Render2D.drawRoundedRect(context, contentX, modY, contentW, 30, 6.0f, 0x66141418);
             if (module.isEnabled()) {
                 Render2D.drawRoundedOutline(context, contentX, modY, contentW, 30, 6.0f, 1.0f, Render2D.ACCENT_PURPLE, Render2D.ACCENT_CYAN);
@@ -131,9 +142,11 @@ public class ClickGuiScreen extends Screen {
                 Render2D.drawRoundedOutline(context, contentX, modY, contentW, 30, 6.0f, 1.0f, 0x1EFFFFFF, 0x12FFFFFF);
             }
 
-            Render2D.drawStrictText(context, this.textRenderer, module.getName(), contentX + 10, modY + 6, 0xFFFFFFFF);
-            String desc = this.textRenderer.trimToWidth(module.getDescription(), (int) (contentW - 50));
-            Render2D.drawStrictText(context, this.textRenderer, desc, contentX + 10, modY + 17, 0xFF8C8C94);
+            String mName = localizeModuleName(module.getName());
+            String mDesc = localizeModuleDesc(module);
+            Render2D.drawStrictText(context, this.textRenderer, mName, contentX + 10, modY + 6, 0xFFFFFFFF);
+            String trimmedDesc = this.textRenderer.trimToWidth(mDesc, (int) (contentW - 48));
+            Render2D.drawStrictText(context, this.textRenderer, trimmedDesc, contentX + 10, modY + 17, 0xFF8C8C94);
 
             float switchW = 24.0f;
             float switchH = 12.0f;
@@ -150,32 +163,35 @@ public class ClickGuiScreen extends Screen {
 
             if (expandedModules.contains(module) && !module.getSettings().isEmpty()) {
                 for (Setting<?> setting : module.getSettings()) {
-                    if (!setting.isVisible() || modY + 20 > panelY + panelH - 8) continue;
-                    Render2D.drawRoundedRect(context, contentX + 6, modY, contentW - 12, 18, 4.0f, 0x770E0E12);
-                    Render2D.drawStrictText(context, this.textRenderer, setting.getName(), contentX + 12, modY + 5, 0xFFD4D4DC);
+                    if (!setting.isVisible()) continue;
+                    Render2D.drawRoundedRect(context, contentX + 6, modY, contentW - 12, 18, 4.0f, 0x880E0E12);
+                    Render2D.drawRoundedOutline(context, contentX + 6, modY, contentW - 12, 18, 4.0f, 1.0f, 0x22FFFFFF, 0x14FFFFFF);
+                    Render2D.drawStrictText(context, this.textRenderer, localizeSetting(setting.getName()), contentX + 12, modY + 5, 0xFFD4D4DC);
 
                     if (setting instanceof BooleanSetting boolSet) {
-                        String state = boolSet.getValue() ? "ON" : "OFF";
+                        String state = boolSet.getValue() ? Render2D.tr("ВКЛ", "ON") : Render2D.tr("ВЫКЛ", "OFF");
                         int col = boolSet.getValue() ? Render2D.ACCENT_PURPLE : 0xFF777780;
-                        Render2D.drawStrictText(context, this.textRenderer, state, contentX + contentW - 32, modY + 5, col);
+                        Render2D.drawStrictText(context, this.textRenderer, state, contentX + contentW - 14 - Render2D.getCustomWidth(this.textRenderer, state), modY + 5, col);
                     } else if (setting instanceof ModeSetting modeSet) {
-                        String val = modeSet.getValue();
-                        Render2D.drawStrictText(context, this.textRenderer, val, contentX + contentW - 14 - this.textRenderer.getWidth(val), modY + 5, Render2D.ACCENT_PURPLE);
+                        String val = localizeSetting(modeSet.getValue());
+                        Render2D.drawStrictText(context, this.textRenderer, val, contentX + contentW - 14 - Render2D.getCustomWidth(this.textRenderer, val), modY + 5, Render2D.ACCENT_PURPLE);
                     } else if (setting instanceof NumberSetting numSet) {
                         String val = String.format("%.1f", numSet.getValue());
-                        Render2D.drawStrictText(context, this.textRenderer, val, contentX + contentW - 14 - this.textRenderer.getWidth(val), modY + 5, Render2D.ACCENT_PURPLE);
+                        Render2D.drawStrictText(context, this.textRenderer, val, contentX + contentW - 14 - Render2D.getCustomWidth(this.textRenderer, val), modY + 5, Render2D.ACCENT_PURPLE);
                     }
                     modY += 21;
                 }
             }
         }
+        context.disableScissor();
 
+        // Боковая панель весенней палитры справа
         float themeX = panelX + panelW + 8.0f;
         float themeY = panelY + 34.0f;
-        float themeW = 74.0f;
+        float themeW = 76.0f;
         float themeH = 156.0f;
         Render2D.drawGlassPanel(context, themeX, themeY, themeW, themeH, 10.0f);
-        Render2D.drawStrictCenteredText(context, this.textRenderer, "PALETTE", themeX + themeW / 2.0f, themeY + 10, 0xFFFFFFFF);
+        Render2D.drawStrictCenteredText(context, this.textRenderer, Render2D.tr("ЦВЕТА", "PALETTE"), themeX + themeW / 2.0f, themeY + 10, 0xFFFFFFFF);
 
         float itemY = themeY + 26.0f;
         for (int i = 0; i < Render2D.SPRING_THEMES.length; i++) {
@@ -189,11 +205,118 @@ public class ClickGuiScreen extends Screen {
 
             Render2D.drawRoundedRect(context, themeX + 10, itemY + 1, 10, 10, 5.0f, preset.primary);
             Render2D.drawStrictText(context, this.textRenderer, preset.name, themeX + 24, itemY + 2, selected ? 0xFFFFFFFF : 0xFF9A9AA2);
-
             itemY += 20.0f;
         }
 
         context.getMatrices().pop();
+    }
+
+    private void drawRoundRuFlag(DrawContext context, float x, float y, float size, boolean active) {
+        float r = size / 2.0f;
+        Render2D.drawRoundedRect(context, x, y, size, size / 3.0f + 1, r, 0xFFFFFFFF);
+        context.fill(Math.round(x), Math.round(y + size / 3.0f), Math.round(x + size), Math.round(y + (size * 2.0f) / 3.0f), 0xFF0039A6);
+        Render2D.drawRoundedRect(context, x, y + (size * 2.0f) / 3.0f - 1, size, size / 3.0f + 1, r, 0xFFD52B1E);
+        if (active) Render2D.drawRoundedOutline(context, x - 2, y - 2, size + 4, size + 4, r + 2, 1.0f, Render2D.ACCENT_PURPLE, Render2D.ACCENT_CYAN);
+    }
+
+    private void drawRoundUsFlag(DrawContext context, float x, float y, float size, boolean active) {
+        float r = size / 2.0f;
+        Render2D.drawRoundedRect(context, x, y, size, size, r, 0xFFB22234);
+        context.fill(Math.round(x + 1), Math.round(y + 3), Math.round(x + size - 1), Math.round(y + 5), 0xFFFFFFFF);
+        context.fill(Math.round(x + 1), Math.round(y + 7), Math.round(x + size - 1), Math.round(y + 9), 0xFFFFFFFF);
+        context.fill(Math.round(x + 2), Math.round(y + 11), Math.round(x + size - 2), Math.round(y + 13), 0xFFFFFFFF);
+        Render2D.drawRoundedRect(context, x, y, size * 0.55f, size * 0.55f, 3.0f, 0xFF3C3B6E);
+        if (active) Render2D.drawRoundedOutline(context, x - 2, y - 2, size + 4, size + 4, r + 2, 1.0f, Render2D.ACCENT_PURPLE, Render2D.ACCENT_CYAN);
+    }
+        private String localizeCategory(Category c) {
+        if (!Render2D.isRussian) return c.name();
+        return switch (c) {
+            case HUD -> "ИНТЕРФЕЙС";
+            case RENDER -> "РЕНДЕР";
+            case WORLD -> "МИР";
+            case VISUALS -> "ВИЗУАЛЫ";
+            case SETTINGS -> "НАСТРОЙКИ";
+        };
+    }
+
+    private String localizeModuleName(String raw) {
+        if (!Render2D.isRussian) return raw;
+        return switch (raw) {
+            case "Watermark" -> "Ватермарка";
+            case "Coords" -> "Координаты";
+            case "TargetHUD" -> "Инфо о цели";
+            case "Keystrokes" -> "Клавиши (CPS)";
+            case "PotionHUD" -> "Эффекты зелий";
+            case "ArmorHUD" -> "Прочность брони";
+            case "FullBright" -> "Ночное зрение";
+            case "Animation" -> "Анимации меню";
+            case "NoRender" -> "Убрать эффекты";
+            case "BlockOverlay" -> "Обводка блока";
+            case "ClientSound" -> "Звуки клиента";
+            case "ViewModel" -> "Позиция рук";
+            case "TargetESP" -> "Метка на цели";
+            case "KillEffect" -> "Эффект убийства";
+            case "CheatRadar" -> "Чит-Радар";
+            case "Arrows" -> "Стрелки к игрокам";
+            case "Friends" -> "Друзья";
+            case "ChinaHat" -> "Китайская шляпа";
+            case "Trails" -> "След при ходьбе";
+            case "JumpCircle" -> "Круги при прыжке";
+            case "WorldParticles" -> "Частицы мира";
+            case "HitParticles" -> "Частицы ударов";
+            case "ClickPearl" -> "Бросок пёрла";
+            case "CustomSky" -> "Своё небо";
+            case "FTHelper" -> "Помощник FT";
+            case "AucHelper" -> "Помощник Аукциона";
+            case "Events" -> "Таймер ивентов";
+            case "Optimisation" -> "Оптимизация FPS";
+            default -> raw;
+        };
+    }
+
+    private String localizeModuleDesc(Module m) {
+        if (Render2D.isRussian) return m.getDescription();
+        return switch (m.getName()) {
+            case "Watermark" -> "Displays client logo, FPS, ping and time";
+            case "Coords" -> "Shows XYZ coordinates and dimension";
+            case "TargetHUD" -> "Shows combat target health and armor";
+            case "Keystrokes" -> "Displays WASD, Space and CPS counters";
+            case "FullBright" -> "Brightens dark caves without potions";
+            case "BlockOverlay" -> "Highlights targeted block in theme color";
+            case "ClientSound" -> "Toggle click sounds and welcome voice";
+            case "TargetESP" -> "3D visual effect around combat target (RMB)";
+            case "KillEffect" -> "Visual effect when enemy dies (RMB)";
+            case "CheatRadar" -> "Shows cheat suspicion % above real players";
+            case "Arrows" -> "Draws directional arrows toward players";
+            case "ClickPearl" -> "Throws ender pearl on single keybind";
+            case "AucHelper" -> "Highlights cheapest items on auction";
+            default -> "Visual client module (Right-Click for settings)";
+        };
+    }
+
+    private String localizeSetting(String raw) {
+        if (Render2D.isRussian) return raw;
+        return switch (raw) {
+            case "Режим" -> "Mode";
+            case "Кольцо" -> "Ring";
+            case "Цепи" -> "Shackles";
+            case "Ромбы" -> "Diamonds";
+            case "Квадрат" -> "Square";
+            case "Эффект" -> "Effect";
+            case "Молния" -> "Lightning";
+            case "Душа" -> "Soul";
+            case "Взрыв" -> "Explosion";
+            case "Вихрь" -> "Vortex";
+            case "Стиль" -> "Style";
+            case "Неон" -> "Neon";
+            case "Градиент" -> "Gradient";
+            case "Пульсация" -> "Pulse";
+            case "Радуга" -> "Rainbow";
+            case "Радиус" -> "Radius";
+            case "Звуки клика" -> "Click Sounds";
+            case "Голос при входе" -> "Welcome Voice";
+            default -> raw;
+        };
     }
 
     private void highlightHudBounds(DrawContext context, int mouseX, int mouseY) {
@@ -225,12 +348,20 @@ public class ClickGuiScreen extends Screen {
         if (!searchQuery.isEmpty()) {
             String q = searchQuery.toLowerCase();
             return AetherVisuals.getInstance().getModuleManager().getModules().stream()
-                    .filter(m -> m.getName().toLowerCase().contains(q))
+                    .filter(m -> m.getName().toLowerCase().contains(q) || localizeModuleName(m.getName()).toLowerCase().contains(q))
                     .collect(Collectors.toList());
         }
         return AetherVisuals.getInstance().getModuleManager().getModulesByCategory(selectedCategory);
     }
-        @Override
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        scrollOffset += (float) (verticalAmount * 18.0);
+        if (scrollOffset > 0.0f) scrollOffset = 0.0f;
+        return true;
+    }
+
+    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
             WatermarkModule wm = AetherVisuals.getInstance().getModuleManager().getModule(WatermarkModule.class);
@@ -262,23 +393,33 @@ public class ClickGuiScreen extends Screen {
                 draggingModule = ft; dragOffsetX = (float) mouseX - ft.x; dragOffsetY = (float) mouseY - ft.y; return true;
             }
             EventsModule ev = AetherVisuals.getInstance().getModuleManager().getModule(EventsModule.class);
-            if (ev != null && ev.isEnabled() && isHovered(mouseX, mouseY, ev.x, ev.y, ev.width, ev.height)) {
+                                                                                                     if (ev != null && ev.isEnabled() && isHovered(mouseX, mouseY, ev.x, ev.y, ev.width, ev.height)) {
                 draggingModule = ev; dragOffsetX = (float) mouseX - ev.x; dragOffsetY = (float) mouseY - ev.y; return true;
             }
         }
 
-        float panelW = 396.0f;
-        float panelH = 254.0f;
+        float panelW = 404.0f;
+        float panelH = 264.0f;
         float panelX = (this.width - panelW) / 2.0f - 36.0f;
         float panelY = (this.height - panelH) / 2.0f;
-        float sidebarW = 104.0f;
+        float sidebarW = 106.0f;
         float contentX = panelX + sidebarW + 12;
         float contentW = panelW - sidebarW - 20;
 
         if (button == 0) {
+            float flagY = panelY + panelH - 60;
+            if (isHovered(mouseX, mouseY, panelX + 20, flagY - 2, 18, 18)) {
+                Render2D.isRussian = true;
+                return true;
+            }
+            if (isHovered(mouseX, mouseY, panelX + 52, flagY - 2, 18, 18)) {
+                Render2D.isRussian = false;
+                return true;
+            }
+
             float themeX = panelX + panelW + 8.0f;
             float themeY = panelY + 34.0f;
-            float themeW = 74.0f;
+            float themeW = 76.0f;
             float itemY = themeY + 26.0f;
             for (int i = 0; i < Render2D.SPRING_THEMES.length; i++) {
                 if (isHovered(mouseX, mouseY, themeX + 6, itemY - 2, themeW - 12, 16)) {
@@ -289,45 +430,49 @@ public class ClickGuiScreen extends Screen {
             }
 
             searchFocused = isHovered(mouseX, mouseY, contentX, panelY + 10, contentW, 18);
-            float catY = panelY + 44;
+            float catY = panelY + 42;
             for (Category category : Category.values()) {
                 if (isHovered(mouseX, mouseY, panelX + 10, catY, sidebarW - 16, 18)) {
                     selectedCategory = category;
                     searchQuery = "";
+                    scrollOffset = 0.0f;
                     return true;
                 }
-                catY += 22;
+                catY += 21;
             }
         }
 
-        float modY = panelY + 34;
-        for (Module module : getFilteredModules()) {
-            if (modY + 34 > panelY + panelH - 8) break;
-            if (isHovered(mouseX, mouseY, contentX, modY, contentW, 30)) {
-                if (button == 0) { module.toggle(); return true; }
-                else if (button == 1 && !module.getSettings().isEmpty()) {
-                    if (expandedModules.contains(module)) expandedModules.remove(module);
-                    else expandedModules.add(module);
-                    return true;
-                }
-            }
-            modY += 34;
-
-            if (expandedModules.contains(module) && !module.getSettings().isEmpty()) {
-                for (Setting<?> setting : module.getSettings()) {
-                    if (!setting.isVisible() || modY + 20 > panelY + panelH - 8) continue;
-                    if (button == 0 && isHovered(mouseX, mouseY, contentX + 6, modY, contentW - 12, 18)) {
-                        if (setting instanceof BooleanSetting boolSet) boolSet.toggle();
-                        else if (setting instanceof ModeSetting modeSet) modeSet.cycle();
-                        else if (setting instanceof NumberSetting numSet) {
-                            double step = (numSet.getMax() - numSet.getMin()) / 10.0;
-                            double next = numSet.getValue() + (step > 0 ? step : 0.5);
-                            if (next > numSet.getMax()) next = numSet.getMin();
-                            numSet.setValue(next);
-                        }
+        float listTop = panelY + 33;
+        float listBottom = panelY + panelH - 8;
+        if (mouseY >= listTop && mouseY <= listBottom) {
+            float modY = listTop + scrollOffset;
+            for (Module module : getFilteredModules()) {
+                if (isHovered(mouseX, mouseY, contentX, modY, contentW, 30)) {
+                    if (button == 0) { module.toggle(); return true; }
+                    else if (button == 1 && !module.getSettings().isEmpty()) {
+                        if (expandedModules.contains(module)) expandedModules.remove(module);
+                        else expandedModules.add(module);
                         return true;
                     }
-                    modY += 21;
+                }
+                modY += 34;
+
+                if (expandedModules.contains(module) && !module.getSettings().isEmpty()) {
+                    for (Setting<?> setting : module.getSettings()) {
+                        if (!setting.isVisible()) continue;
+                        if (button == 0 && isHovered(mouseX, mouseY, contentX + 6, modY, contentW - 12, 18)) {
+                            if (setting instanceof BooleanSetting boolSet) boolSet.toggle();
+                            else if (setting instanceof ModeSetting modeSet) modeSet.cycle();
+                            else if (setting instanceof NumberSetting numSet) {
+                                double step = (numSet.getMax() - numSet.getMin()) / 10.0;
+                                double next = numSet.getValue() + (step > 0 ? step : 0.5);
+                                if (next > numSet.getMax()) next = numSet.getMin();
+                                numSet.setValue(next);
+                            }
+                            return true;
+                        }
+                        modY += 21;
+                    }
                 }
             }
         }
