@@ -8,8 +8,9 @@ import net.minecraft.util.Identifier;
 
 public class Render2D {
 
-    public static final Identifier CUSTOM_FONT_ID = Identifier.of("aethervisuals", "aether");
-    public static final Style CUSTOM_FONT_STYLE = Style.EMPTY.withFont(CUSTOM_FONT_ID);
+    public static final Style CUSTOM_FONT_STYLE = Style.EMPTY;
+    
+    
 
     // Язык клиента: false = English (US), true = Русский (RU)
     public static boolean isRussian = true;
