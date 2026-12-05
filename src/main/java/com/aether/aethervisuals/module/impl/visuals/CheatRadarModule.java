@@ -2,8 +2,10 @@ package com.aether.aethervisuals.module.impl.visuals;
 
 import com.aether.aethervisuals.module.Category;
 import com.aether.aethervisuals.module.Module;
+import com.aether.aethervisuals.util.render.Render2D;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.player.PlayerEntity;
@@ -22,8 +24,17 @@ public class CheatRadarModule extends Module {
     private static final Map<UUID, Float> lastYawMap = new HashMap<>();
 
     public CheatRadarModule() {
-        super("CheatRadar", "Показывает % подозрения на читы над ником (полёт, удары спиной)", Category.VISUALS);
+        super("CheatRadar", "Точно определяет софт по движению и ударам (только реальные игроки)", Category.VISUALS);
         setEnabled(true);
+    }
+
+    private boolean isRealPlayer(MinecraftClient mc, PlayerEntity player) {
+        if (player == null || player == mc.player || !player.isAlive()) return false;
+        if (mc.getNetworkHandler() == null) return false;
+        PlayerListEntry entry = mc.getNetworkHandler().getPlayerListEntry(player.getUuid());
+        if (entry == null) return false;
+        String name = player.getName().getString();
+        return name != null && !name.isEmpty() && !name.startsWith("CIT-") && !name.contains("§");
     }
 
     @Override
@@ -32,13 +43,15 @@ public class CheatRadarModule extends Module {
         if (mc.world == null || mc.player == null) return;
 
         for (PlayerEntity target : mc.world.getPlayers()) {
-            if (target == mc.player || !target.isAlive()) continue;
+            if (!isRealPlayer(mc, target)) continue;
 
             UUID id = target.getUuid();
             double sus = suspicionMap.getOrDefault(id, 0.0);
 
+            // 1. Проверка на Fly / Hover (исключая откидывание от ударов hurtTime > 0, элитры и воду)
             boolean inAir = !target.isOnGround() && !target.isTouchingWater() && !target.isInLava()
-                    && !target.isGliding() && !target.isClimbing() && !target.getAbilities().flying;
+                    && !target.isGliding() && !target.isClimbing() && !target.getAbilities().flying
+                    && target.hurtTime == 0;
 
             if (inAir) {
                 int airTicks = airTicksMap.getOrDefault(id, 0) + 1;
@@ -46,26 +59,33 @@ public class CheatRadarModule extends Module {
                 double dy = target.getY() - target.prevY;
                 double dx = target.getX() - target.prevX;
                 double dz = target.getZ() - target.prevZ;
-                if (airTicks > 24 && dy >= -0.02) sus += 2.2;
-                if (airTicks > 12 && Math.sqrt(dx * dx + dz * dz) > 0.68) sus += 1.8;
+                double horiz = Math.sqrt(dx * dx + dz * dz);
+
+                if (airTicks > 26 && dy >= -0.015) sus += 2.6;
+                if (airTicks > 14 && horiz > 0.72) sus += 2.2;
             } else {
                 airTicksMap.put(id, 0);
             }
 
+            // 2. Проверка на KillAura / AimBot / Reach (по реальному попаданию hurtTime == 9)
             float prevYaw = lastYawMap.getOrDefault(id, target.getYaw());
             float yawDiff = Math.abs(MathHelper.wrapDegrees(target.getYaw() - prevYaw));
             lastYawMap.put(id, target.getYaw());
 
             if (target.handSwinging && target.handSwingTicks == 1) {
-                PlayerEntity nearest = findNearestVictim(mc, target);
-                if (nearest != null) {
-                    double angleOff = getAngleToTarget(target, nearest);
-                    if (angleOff > 75.0) sus += (angleOff > 115.0) ? 14.0 : 7.5;
-                    if (yawDiff > 110.0f) sus += 8.0;
+                PlayerEntity victim = findDamagedVictim(mc, target);
+                if (victim != null) {
+                    double angleOff = getAngleToTarget(target, victim);
+                    double dist = target.distanceTo(victim);
+
+                    if (angleOff > 105.0) sus += 18.0;      // Удар спиной
+                    else if (angleOff > 68.0) sus += 9.5;   // Удар боком
+                    if (dist > 3.65) sus += 11.0;           // Увеличенная дистанция (Reach)
+                    if (yawDiff > 95.0f) sus += 8.5;        // Резкий разворот в момент удара
                 }
             }
 
-            suspicionMap.put(id, MathHelper.clamp(sus - 0.15, 0.0, 100.0));
+            suspicionMap.put(id, MathHelper.clamp(sus - 0.12, 0.0, 100.0));
         }
     }
 
@@ -78,36 +98,49 @@ public class CheatRadarModule extends Module {
         VertexConsumerProvider.Immediate immediate = mc.getBufferBuilders().getEntityVertexConsumers();
 
         for (PlayerEntity target : mc.world.getPlayers()) {
-            if (target == mc.player || !target.isAlive() || target.isInvisible()) continue;
+            if (!isRealPlayer(mc, target) || target.isInvisible()) continue;
 
             int percent = getSuspicionPercent(target.getUuid());
-            String label = "[SUS: " + percent + "%]";
-            int color = (percent >= 60) ? 0xFFFF4D4D : (percent >= 25 ? 0xFFFFD166 : 0xFF6EE7B7);
+            String status;
+            int color;
+            if (percent >= 60) {
+                status = "[SOFT " + percent + "%]";
+                color = 0xFFFF4D4D;
+            } else if (percent >= 22) {
+                status = "[SUS " + percent + "%]";
+                color = 0xFFFFD166;
+            } else {
+                status = "[LEGIT " + percent + "%]";
+                color = 0xFF6EE7B7;
+            }
 
             double tx = MathHelper.lerp(tickDelta, target.lastRenderX, target.getX()) - cam.x;
-            double ty = MathHelper.lerp(tickDelta, target.lastRenderY, target.getY()) - cam.y + target.getHeight() + 0.58;
+            double ty = MathHelper.lerp(tickDelta, target.lastRenderY, target.getY()) - cam.y + target.getHeight() + 0.56;
             double tz = MathHelper.lerp(tickDelta, target.lastRenderZ, target.getZ()) - cam.z;
 
             matrices.push();
             matrices.translate(tx, ty, tz);
             matrices.multiply(mc.gameRenderer.getCamera().getRotation());
-            matrices.scale(0.024f, -0.024f, 0.024f);
+            matrices.scale(0.023f, -0.023f, 0.023f);
 
             Matrix4f matrix = matrices.peek().getPositionMatrix();
-            mc.textRenderer.draw(label, -mc.textRenderer.getWidth(label) / 2.0f, 0.0f, color, false,
-                    matrix, immediate, TextRenderer.TextLayerType.SEE_THROUGH, 0x88000000, 15728880);
+            mc.textRenderer.draw(Render2D.styledText(status), -Render2D.getCustomWidth(mc.textRenderer, status) / 2.0f, 0.0f,
+                    color, false, matrix, immediate, TextRenderer.TextLayerType.SEE_THROUGH, 0x88000000, 15728880);
             matrices.pop();
         }
         immediate.draw();
     }
 
-    private PlayerEntity findNearestVictim(MinecraftClient mc, PlayerEntity attacker) {
+    private PlayerEntity findDamagedVictim(MinecraftClient mc, PlayerEntity attacker) {
         PlayerEntity best = null;
-        double bestDist = 4.6;
+        double bestDist = 5.2;
         for (PlayerEntity p : mc.world.getPlayers()) {
             if (p == attacker || !p.isAlive()) continue;
             double d = attacker.distanceTo(p);
-            if (d < bestDist) { bestDist = d; best = p; }
+            if (d < bestDist && p.hurtTime >= 8) {
+                bestDist = d;
+                best = p;
+            }
         }
         return best;
     }
