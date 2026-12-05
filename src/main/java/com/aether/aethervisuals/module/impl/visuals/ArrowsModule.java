@@ -17,10 +17,11 @@ import net.minecraft.client.render.VertexFormats;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 public class ArrowsModule extends Module {
 
-    public final NumberSetting radius = new NumberSetting("Радиус", 45.0, 25.0, 90.0, 5.0);
+    public final NumberSetting radius = new NumberSetting("Радиус", 45.0, 20.0, 120.0, 1.0);
 
     public ArrowsModule() {
         super("Arrows", "Стрелочки вокруг прицела в сторону игроков", Category.VISUALS);
@@ -52,7 +53,7 @@ public class ArrowsModule extends Module {
 
             context.getMatrices().push();
             context.getMatrices().translate(ax, ay, 0);
-            context.getMatrices().multiply(new org.joml.Quaternionf().rotateZ(rad));
+            context.getMatrices().multiply(new Quaternionf().rotationZ(rad));
 
             drawTriangleArrow(context, 0, 0, 5.5f);
 
@@ -67,17 +68,23 @@ public class ArrowsModule extends Module {
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
         RenderSystem.setShader(ShaderProgramKeys.POSITION_COLOR);
 
+        int c1 = Render2D.ACCENT_PURPLE;
+        int c2 = Render2D.ACCENT_CYAN;
+        float r1 = ((c1 >> 16) & 0xFF) / 255.0f, g1 = ((c1 >> 8) & 0xFF) / 255.0f, b1 = (c1 & 0xFF) / 255.0f;
+        float r2 = ((c2 >> 16) & 0xFF) / 255.0f, g2 = ((c2 >> 8) & 0xFF) / 255.0f, b2 = (c2 & 0xFF) / 255.0f;
+
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
 
-        buf.vertex(m, x, y - size, 0).color(0.0f, 0.94f, 1.0f, 0.95f);
-        buf.vertex(m, x - size * 0.75f, y + size * 0.7f, 0).color(0.54f, 0.17f, 0.89f, 0.90f);
-        buf.vertex(m, x + size * 0.75f, y + size * 0.7f, 0).color(0.54f, 0.17f, 0.89f, 0.90f);
+        buf.vertex(m, x, y - size, 0).color(r1, g1, b1, 0.95f);
+        buf.vertex(m, x - size * 0.75f, y + size * 0.7f, 0).color(r2, g2, b2, 0.85f);
+        buf.vertex(m, x + size * 0.75f, y + size * 0.7f, 0).color(r2, g2, b2, 0.85f);
 
         BuiltBuffer built = buf.endNullable();
         if (built != null) {
             BufferRenderer.drawWithGlobalProgram(built);
         }
+
         RenderSystem.disableBlend();
     }
 }
