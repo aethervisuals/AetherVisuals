@@ -5,6 +5,8 @@ import com.aether.aethervisuals.module.impl.render.ClientSoundModule;
 import com.aether.aethervisuals.module.settings.Setting;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
+
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -15,6 +17,7 @@ public abstract class Module {
     private final Category category;
     private boolean enabled;
     private int keybind = -1;
+    private boolean autoScanned = false;
 
     protected final List<Setting<?>> settings = new ArrayList<>();
 
@@ -25,7 +28,28 @@ public abstract class Module {
     }
 
     protected void addSettings(Setting<?>... settings) {
-        this.settings.addAll(Arrays.asList(settings));
+        for (Setting<?> s : settings) {
+            if (s != null && !this.settings.contains(s)) {
+                this.settings.add(s);
+            }
+        }
+    }
+
+    private void ensureSettingsScanned() {
+        if (autoScanned) return;
+        autoScanned = true;
+        try {
+            for (Field field : this.getClass().getDeclaredFields()) {
+                if (Setting.class.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    Object val = field.get(this);
+                    if (val instanceof Setting<?> s && !this.settings.contains(s)) {
+                        this.settings.add(s);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public void onEnable() {}
@@ -57,5 +81,9 @@ public abstract class Module {
     public boolean isEnabled() { return enabled; }
     public int getKeybind() { return keybind; }
     public void setKeybind(int keybind) { this.keybind = keybind; }
-    public List<Setting<?>> getSettings() { return settings; }
+
+    public List<Setting<?>> getSettings() {
+        ensureSettingsScanned();
+        return settings;
+    }
 }
